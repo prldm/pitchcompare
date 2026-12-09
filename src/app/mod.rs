@@ -143,6 +143,8 @@ pub struct PitchApp {
     /// Where Backspace jumps: the last cut point set, then back to where it was pressed.
     jump_back: Option<f64>,
     exporting: Option<export::Running>,
+    /// Files from the command line still to open: (slot, path).
+    pending_open: Vec<(usize, PathBuf)>,
 }
 
 enum ChangelogState {
@@ -166,7 +168,8 @@ enum UpdateState {
 
 
 impl PitchApp {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, files: Vec<PathBuf>) -> Self {
+        crate::console::set_context(&cc.egui_ctx);
         let cfg = Config::load();
         let font_problem = icons::install_fonts(&cc.egui_ctx, cfg.font);
         cc.egui_ctx.set_zoom_factor(cfg.ui_scale as f32 / 100.0);
@@ -223,6 +226,7 @@ impl PitchApp {
             cuts: Vec::new(),
             jump_back: None,
             exporting: None,
+            pending_open: files.into_iter().enumerate().take(2).collect(),
             show_changelog: false,
             changelog: ChangelogState::Idle,
             show_update: false,
@@ -287,11 +291,15 @@ impl PitchApp {
     }
 
     fn info(&mut self, text: impl Into<String>) {
-        self.message = Some((text.into(), false, Instant::now()));
+        let text = text.into();
+        crate::console::log(&text);
+        self.message = Some((text, false, Instant::now()));
     }
 
     fn error(&mut self, text: impl Into<String>) {
-        self.message = Some((text.into(), true, Instant::now()));
+        let text = text.into();
+        crate::console::log(format!("error: {text}"));
+        self.message = Some((text, true, Instant::now()));
     }
 
     fn update_ratio(&mut self) {
@@ -844,6 +852,14 @@ impl eframe::App for PitchApp {
         self.poll_export();
         self.poll_changelog();
         self.poll_update(&ctx);
+        if crate::console::quit_requested() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        // Command line files, one at a time (a file with several audio streams asks first).
+        while self.picker.is_none() && !self.pending_open.is_empty() {
+            let (slot, path) = self.pending_open.remove(0);
+            self.open_path(slot, path);
+        }
         self.handle_dropped_files(&ctx);
         self.handle_keys(&ctx);
 

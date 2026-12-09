@@ -44,6 +44,14 @@ It is a GUI (egui/eframe) port of the idea behind `compare2` from hdaudio-tools 
 - Four comparison colour schemes, chosen in View > Comparison colors. hdaudio-tools: track 1 red, track 2 green, yellow where they match. hdaudio-tools improved: the same with a darker yellow where they match. pitchcompare: track 1 orange, track 2 blue, and neutral grey (the same as the level meter's overlap) where the tracks match; this scheme is colour-blind friendly. Custom...: pick your own colours for track 1, the overlap and track 2 with three colour wheels and brightness sliders; they are remembered when you switch to another scheme.
 - Lucide icons.
 
+## Command line
+
+```
+pitchcompare [original] [second track]
+```
+
+opens the files given, like compare2. Started from a command line, pitchcompare keeps the console until the window is closed and prints a short log there (opened files, cut points, export, errors); Ctrl+C in the console closes the window. On Windows 11 24H2 and later no console window opens when it is started from Explorer; on older Windows a console window may flash up briefly.
+
 ## Keyboard shortcuts
 
 | Key | Action |
