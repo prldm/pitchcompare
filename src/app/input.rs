@@ -2,6 +2,7 @@
 
 use super::canvas::{freq_span, freq_window};
 use super::{PitchApp, SearchStep};
+use crate::config::StepUnit;
 use eframe::egui::{self, Key};
 use std::path::PathBuf;
 
@@ -11,7 +12,7 @@ impl PitchApp {
             return;
         }
         let events = ctx.input(|i| i.events.clone());
-        let st = self.step();
+        let [s1, s10, s100, s1000] = self.move_steps();
         let len = self.timeline_len();
         for ev in events {
             let egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } = ev else { continue };
@@ -44,21 +45,21 @@ impl PitchApp {
             if ctrl && is(Key::O) {
                 self.open_dialog(if shift { 1 } else { 0 });
             } else if is(Key::ArrowLeft) {
-                if shift { self.offset += st } else { self.pos += st }
+                if shift { self.offset += s1 } else { self.pos += s1 }
             } else if is(Key::ArrowRight) {
-                if shift { self.offset -= st } else { self.pos -= st }
+                if shift { self.offset -= s1 } else { self.pos -= s1 }
             } else if is(Key::ArrowUp) {
-                if shift { self.offset -= 10.0 * st } else { self.pos -= 10.0 * st }
+                if shift { self.offset -= s10 } else { self.pos -= s10 }
             } else if is(Key::ArrowDown) {
-                if shift { self.offset += 10.0 * st } else { self.pos += 10.0 * st }
+                if shift { self.offset += s10 } else { self.pos += s10 }
             } else if is(Key::PageUp) {
-                if shift { self.offset -= 100.0 * st } else { self.pos -= 100.0 * st }
+                if shift { self.offset -= s100 } else { self.pos -= s100 }
             } else if is(Key::PageDown) {
-                if shift { self.offset += 100.0 * st } else { self.pos += 100.0 * st }
+                if shift { self.offset += s100 } else { self.pos += s100 }
             } else if is(Key::OpenBracket) || key == Key::OpenCurlyBracket || altgr_bracket == Some(true) {
-                if shift { self.offset -= 1000.0 * st } else { self.pos -= 1000.0 * st }
+                if shift { self.offset -= s1000 } else { self.pos -= s1000 }
             } else if is(Key::CloseBracket) || key == Key::CloseCurlyBracket || altgr_bracket == Some(false) {
-                if shift { self.offset += 1000.0 * st } else { self.pos += 1000.0 * st }
+                if shift { self.offset += s1000 } else { self.pos += s1000 }
             } else if is(Key::Home) {
                 self.pos = 0.0;
             } else if is(Key::End) {
@@ -92,6 +93,44 @@ impl PitchApp {
             }
         }
         self.clamp_pos();
+    }
+
+    /// Steps of the four movement key pairs, in seconds.
+    pub(super) fn move_steps(&self) -> [f64; 4] {
+        let unit = match self.cfg.step_unit {
+            StepUnit::Columns => self.step(),
+            StepUnit::Ms => 0.001,
+        };
+        self.cfg.move_steps.map(|s| s * unit)
+    }
+
+    /// A step as text, in its unit: "1 column", "250 ms", "5 s".
+    pub(super) fn step_text(&self, i: usize) -> String {
+        let v = self.cfg.move_steps[i];
+        let num = |v: f64| {
+            let s = format!("{v:.3}");
+            s.trim_end_matches('0').trim_end_matches('.').to_owned()
+        };
+        match self.cfg.step_unit {
+            StepUnit::Columns if v == 1.0 => "1 column".to_owned(),
+            StepUnit::Columns => format!("{} columns", num(v)),
+            StepUnit::Ms if v >= 1000.0 => format!("{} s", num(v / 1000.0)),
+            StepUnit::Ms => format!("{} ms", num(v)),
+        }
+    }
+
+    /// Switches the step unit, converting the steps so they move by the same time at the current zoom.
+    pub(super) fn set_step_unit(&mut self, unit: StepUnit) {
+        if unit == self.cfg.step_unit {
+            return;
+        }
+        let col_ms = self.step() * 1000.0;
+        let round = |v: f64| if v >= 10.0 { v.round() } else { (v * 1000.0).round() / 1000.0 };
+        self.cfg.move_steps = self.cfg.move_steps.map(|s| match unit {
+            StepUnit::Ms => round(s * col_ms).max(0.001),
+            StepUnit::Columns => round(s / col_ms).max(0.001),
+        });
+        self.cfg.step_unit = unit;
     }
 
     pub(super) fn brighter(&mut self) {

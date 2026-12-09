@@ -54,6 +54,7 @@ pub const PAINTBRUSH: &str = "\u{e2e7}";
 pub const SCISSORS: &str = "\u{e14e}";
 pub const FILE_OUTPUT: &str = "\u{e0c8}";
 pub const ERASER: &str = "\u{e28f}";
+pub const MOVE_HORIZONTAL: &str = "\u{e1c6}";
 
 // A bright palette. Each icon keeps its colour in both themes,
 // so the shades are picked to read on dark and on light backgrounds.

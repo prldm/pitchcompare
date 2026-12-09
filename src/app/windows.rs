@@ -47,16 +47,26 @@ impl PitchApp {
             let body = egui::TextStyle::Body.resolve(&ctx.global_style());
             let style = ctx.global_style();
             let item_gap = style.spacing.item_spacing.y;
+            let rows: Vec<(&[&str], String)> = SHORTCUTS
+                .iter()
+                .map(|(keys, what)| {
+                    let mut what = (*what).to_owned();
+                    for i in 0..4 {
+                        what = what.replace(&format!("{{{i}}}"), &self.step_text(i));
+                    }
+                    (*keys, what)
+                })
+                .collect();
             let (mut key_w, mut what_w, mut content_h) = (0.0f32, 0.0f32, 0.0f32);
             ctx.fonts_mut(|f| {
-                for (keys, what) in SHORTCUTS {
+                for (keys, what) in &rows {
                     let mut keys_h = 0.0;
                     for (i, k) in keys.iter().enumerate() {
                         let g = f.layout_no_wrap((*k).to_owned(), body.clone(), Color32::WHITE);
                         key_w = key_w.max(g.size().x);
                         keys_h += g.size().y + if i > 0 { item_gap } else { 0.0 };
                     }
-                    let g = f.layout_no_wrap((*what).to_owned(), body.clone(), Color32::WHITE);
+                    let g = f.layout_no_wrap(what.clone(), body.clone(), Color32::WHITE);
                     what_w = what_w.max(g.size().x);
                     content_h += keys_h.max(g.size().y) + 4.0;
                 }
@@ -74,16 +84,16 @@ impl PitchApp {
                 .show(ctx, |ui| {
                     egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
                         egui::Grid::new("keys").num_columns(2).spacing([18.0, 4.0]).striped(true).show(ui, |ui| {
-                            for (keys, what) in SHORTCUTS {
+                            for (keys, what) in &rows {
                                 // ui.vertical fills the whole cell and lays out from the top, so
                                 // the description lines up with the first key line.
                                 ui.vertical(|ui| {
-                                    for k in *keys {
+                                    for k in keys.iter() {
                                         ui.add(egui::Label::new(RichText::new(*k).strong()).extend());
                                     }
                                 });
                                 ui.vertical(|ui| {
-                                    ui.add(egui::Label::new(*what).extend());
+                                    ui.add(egui::Label::new(what.as_str()).extend());
                                 });
                                 ui.end_row();
                             }
@@ -234,10 +244,11 @@ impl PitchApp {
 
 const SHORTCUTS: &[(&[&str], &str)] = &[
     (&["Mouse wheel", "Drag", "Drag in the overview bar"], "Move the timeline"),
-    (&["Left / Right"], "Move by 1 column (picture moves with the arrow)"),
-    (&["Up / Down"], "Move by 10 columns"),
-    (&["PgUp / PgDn"], "Move by 100 columns"),
-    (&["[ / ]"], "Move by 1000 columns"),
+    (&["Left / Right"], "Move by {0} (picture moves with the arrow)"),
+    (&["Up / Down"], "Move by {1}"),
+    (&["PgUp / PgDn"], "Move by {2}"),
+    (&["[ / ]"], "Move by {3}"),
+    (&["Steps button below the overview bar"], "Set how far these keys move"),
     (
         &["Shift + the keys above", "Shift + drag"],
         "Move only the second track",

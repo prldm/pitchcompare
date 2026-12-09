@@ -166,6 +166,18 @@ impl TryFrom<String> for Rgb {
     }
 }
 
+/// Unit of the movement key steps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StepUnit {
+    /// Columns of the picture: the steps follow the time zoom.
+    Columns,
+    /// Milliseconds, whatever the zoom.
+    Ms,
+}
+
+pub const DEFAULT_MOVE_STEPS: [f64; 4] = [1.0, 10.0, 100.0, 1000.0];
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -221,6 +233,10 @@ pub struct Config {
     pub meter_grows_down: bool,
     /// Level meter above the spectrogram instead of below (compare2 default: false).
     pub meter_on_top: bool,
+    /// Unit of `move_steps`.
+    pub step_unit: StepUnit,
+    /// Steps of Left / Right, Up / Down, PgUp / PgDn and [ / ] (also with Shift), in `step_unit`.
+    pub move_steps: [f64; 4],
     /// Path to ffmpeg. Empty: look next to the program, then in PATH.
     pub ffmpeg_path: String,
     pub last_dir: String,
@@ -261,6 +277,8 @@ impl Default for Config {
             low_frequencies_at_top: false,
             meter_grows_down: false,
             meter_on_top: false,
+            step_unit: StepUnit::Columns,
+            move_steps: DEFAULT_MOVE_STEPS,
             ffmpeg_path: String::new(),
             last_dir: String::new(),
             window_width: 1400.0,
@@ -289,6 +307,11 @@ impl Config {
                     c.freq_zoom = c.freq_zoom.clamp(0, 10);
                     c.freq_scroll = if c.freq_scroll.is_finite() { c.freq_scroll.clamp(0.0, 1.0) } else { 0.0 };
                     c.normalize_peak_db = if c.normalize_peak_db.is_finite() { c.normalize_peak_db.clamp(-20.0, 0.0) } else { 0.0 };
+                    for (s, d) in c.move_steps.iter_mut().zip(DEFAULT_MOVE_STEPS) {
+                        if !(s.is_finite() && *s > 0.0) {
+                            *s = d;
+                        }
+                    }
                     c.normalize_lufs = if c.normalize_lufs.is_finite() { c.normalize_lufs.clamp(-40.0, -5.0) } else { -23.0 };
                     c
                 })

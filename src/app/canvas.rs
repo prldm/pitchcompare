@@ -2,10 +2,10 @@
 
 use super::{PitchApp, RenderKey};
 use super::menus::{rich, rich_after};
-use crate::config::{DecodeMode, Envelope};
+use crate::config::{DecodeMode, Envelope, StepUnit};
 use crate::icons;
 use crate::render::{self, Request, View};
-use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, Sense, Stroke, TextureOptions, Vec2, WidgetText};
+use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, RichText, Sense, Stroke, TextureOptions, Vec2, WidgetText};
 use std::time::{Duration, Instant};
 
 pub(super) fn format_time(t: f64, millis: bool) -> String {
@@ -91,6 +91,11 @@ pub(super) fn format_step(step: f64) -> String {
     } else {
         format!("{} µs/px", trim_num(step * 1e6))
     }
+}
+
+/// Milliseconds as "250 ms" or "5 s".
+fn format_ms(ms: f64) -> String {
+    if ms >= 1000.0 { format!("{} s", trim_num(ms / 1000.0)) } else { format!("{} ms", trim_num(ms)) }
 }
 
 fn trim_num(v: f64) -> String {
@@ -665,6 +670,49 @@ impl PitchApp {
         }
     }
 
+    /// The Steps button: how far the movement keys move the timeline and the second track.
+    fn steps_menu(&mut self, ui: &mut egui::Ui) {
+        let steps = format!("{} / {} / {} / {}", self.step_text(0), self.step_text(1), self.step_text(2), self.step_text(3));
+        ui.menu_button(rich(icons::MOVE_HORIZONTAL, icons::ORANGE, "Steps", ui), |ui| {
+            ui.horizontal(|ui| {
+                let mut unit = self.cfg.step_unit;
+                ui.selectable_value(&mut unit, StepUnit::Columns, "Columns")
+                    .on_hover_text("The steps follow the time zoom");
+                ui.selectable_value(&mut unit, StepUnit::Ms, "Milliseconds")
+                    .on_hover_text("The steps stay the same at any zoom");
+                self.set_step_unit(unit);
+            });
+            ui.add_space(4.0);
+            let (suffix, max) = match self.cfg.step_unit {
+                StepUnit::Columns => (" col", 1_000_000.0),
+                StepUnit::Ms => (" ms", 3_600_000.0),
+            };
+            let col_ms = self.step() * 1000.0;
+            egui::Grid::new("steps_grid").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {
+                for (i, keys) in ["Left / Right", "Up / Down", "PgUp / PgDn", "[ / ]"].iter().enumerate() {
+                    ui.label(RichText::new(*keys).strong());
+                    let v = &mut self.cfg.move_steps[i];
+                    let speed = (*v * 0.02).max(0.01);
+                    ui.add(egui::DragValue::new(v).range(0.001..=max).speed(speed).max_decimals(3).suffix(suffix));
+                    let other = match self.cfg.step_unit {
+                        StepUnit::Columns => format_ms(*v * col_ms),
+                        StepUnit::Ms => format!("{} columns", trim_num(*v / col_ms)),
+                    };
+                    ui.label(RichText::new(format!("= {other}")).weak());
+                    ui.end_row();
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(RichText::new("With Shift the same keys move the second track.").small().weak());
+            if ui.button(rich(icons::ROTATE_CCW, icons::ORANGE, "Default: 1 / 10 / 100 / 1000 columns", ui)).clicked() {
+                self.cfg.step_unit = StepUnit::Columns;
+                self.cfg.move_steps = crate::config::DEFAULT_MOVE_STEPS;
+            }
+        })
+        .response
+        .on_hover_text(format!("How far the movement keys move: {steps}"));
+    }
+
     fn controls_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, row_rect: Rect, row_h: f32, bar_gap: f32, controls_wrapped: bool) {
         let freq_view = self.view();
         let small = Vec2::new(row_h, row_h);
@@ -687,6 +735,8 @@ impl PitchApp {
             if ui.add_enabled(this.cfg.brightness < 4000.0, btn(icons::PLUS)).on_hover_text("Brighter").clicked() {
                 this.brighter();
             }
+            ui.separator();
+            this.steps_menu(ui);
         };
         let group_b = |this: &mut Self, ui: &mut egui::Ui| {
             let btn = |t: &str| egui::Button::new(t).min_size(small);

@@ -60,6 +60,8 @@ opens the files given, like compare2. Started from a command line, pitchcompare 
 | Up / Down | Move by 10 columns |
 | PgUp / PgDn | Move by 100 columns |
 | [ / ] | Move by 1000 columns |
+
+These are the default steps. The Steps button below the overview bar sets all four, in columns (they follow the time zoom) or in milliseconds (the same at any zoom), e.g. 1 ms for Left / Right to line up the second track finely and a few seconds for PgUp / PgDn to go through a track fast.
 | Shift + the above | Move only the second track (same steps) |
 | Home / End, 0 | Go to the start / end |
 | 1 ... 9 | Go to 10% ... 90% |
@@ -151,6 +153,8 @@ Settings are stored in `config.toml` next to the binary. Missing keys use the de
 | `fft_window_ms` | FFT window length in ms | `43.0` |
 | `show_position_line` | Draw the position line at the centre of the comparison area | `true` |
 | `show_search_range` | Draw the dashed lines that mark the range searched by the S key | `true` |
+| `step_unit` | Unit of `move_steps`: `columns` or `ms` | `columns` |
+| `move_steps` | Steps of Left / Right, Up / Down, PgUp / PgDn and [ / ] | `[1, 10, 100, 1000]` |
 | `meter_fraction` | Fraction of the height used by the level meter (0.05 to 0.6) | `0.15` |
 | `low_frequencies_at_top` | Low frequencies at the top of the spectrogram | `false` |
 | `meter_grows_down` | Level meter bars grow downward from the top edge | `false` |
