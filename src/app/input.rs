@@ -61,7 +61,6 @@ impl PitchApp {
                 if shift { self.offset += 1000.0 * st } else { self.pos += 1000.0 * st }
             } else if is(Key::Home) {
                 self.pos = 0.0;
-                self.start_view = true;
             } else if is(Key::End) {
                 self.pos = len.unwrap_or(self.pos);
             } else if is(Key::Num0) {
