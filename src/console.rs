@@ -43,6 +43,10 @@ mod win {
     }
 
     unsafe extern "system" fn on_ctrl(_kind: u32) -> i32 {
+        // After the window closed, Ctrl+C cancels an export that is still running (and the program then ends).
+        if crate::export::cancel_detached() {
+            return 1;
+        }
         // The first Ctrl+C closes the window normally; a second one ends the program at once.
         if QUIT.swap(true, Ordering::Relaxed) {
             return 0;

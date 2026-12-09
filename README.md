@@ -50,7 +50,7 @@ It is a GUI (egui/eframe) port of the idea behind `compare2` from hdaudio-tools 
 pitchcompare [original] [second track]
 ```
 
-opens the files given, like compare2. Started from a command line, pitchcompare keeps the console until the window is closed and prints a short log there (opened files, cut points, export, errors); Ctrl+C in the console closes the window. On Windows 11 24H2 and later no console window opens when it is started from Explorer; on older Windows a console window may flash up briefly.
+opens the files given, like compare2. Started from a command line, pitchcompare keeps the console until the window is closed and prints a short log there (opened files, cut points, export, errors); Ctrl+C in the console closes the window. If an export is running when the window is closed, the window goes away but the program keeps running in the console until the export is done (Ctrl+C there cancels it), so you can already open the next pair in another console. On Windows 11 24H2 and later no console window opens when it is started from Explorer; on older Windows a console window may flash up briefly.
 
 ## Keyboard shortcuts
 

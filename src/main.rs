@@ -78,9 +78,11 @@ fn main() -> eframe::Result {
         viewport = viewport.with_icon(egui::IconData::default());
     }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native(
+    let result = eframe::run_native(
         "pitchcompare",
         options,
         Box::new(|cc| Ok(Box::new(app::PitchApp::new(cc, files)))),
-    )
+    );
+    export::wait_detached();
+    result
 }

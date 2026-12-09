@@ -973,5 +973,9 @@ impl eframe::App for PitchApp {
     fn on_exit(&mut self) {
         let ctx = self.ctx.clone();
         self.save_config(&ctx, true);
+        // A running export finishes after the window has closed (main waits for it).
+        if let Some(job) = self.exporting.take() {
+            export::detach(job);
+        }
     }
 }

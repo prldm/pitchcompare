@@ -9,8 +9,8 @@ use crossbeam_channel::Receiver;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 /// Crossfade length at every join.
@@ -39,6 +39,42 @@ pub struct Running {
 impl Running {
     pub fn fraction(&self) -> Option<f32> {
         (self.estimate > 0).then(|| (self.progress.frames.load(Ordering::Relaxed) as f64 / self.estimate as f64).min(1.0) as f32)
+    }
+}
+
+/// An export still running when the window was closed: the program waits for it before it ends.
+static DETACHED: Mutex<Option<Running>> = Mutex::new(None);
+/// Its progress while `wait_detached` waits, so Ctrl+C can cancel it.
+static WAITING: Mutex<Option<Arc<Progress>>> = Mutex::new(None);
+
+/// Keeps `job` running after the window closes.
+pub fn detach(job: Running) {
+    *DETACHED.lock().unwrap() = Some(job);
+}
+
+/// Waits for an export left running by a closed window, logging the start and the result.
+pub fn wait_detached() {
+    let Some(job) = DETACHED.lock().unwrap().take() else { return };
+    *WAITING.lock().unwrap() = Some(job.progress.clone());
+    let done = job.fraction().map_or(String::new(), |f| format!(" ({:.0}% done)", f * 100.0));
+    crate::console::log(format!("Window closed, the export goes on{done}: {} (Ctrl+C cancels)", job.output.display()));
+    let result = job.rx.recv().unwrap_or_else(|_| Err("export thread ended unexpectedly".into()));
+    *WAITING.lock().unwrap() = None;
+    match result {
+        Ok(_) => crate::console::log(format!("Exported {}", job.output.display())),
+        Err(e) if e == "cancelled" => crate::console::log("Export cancelled"),
+        Err(e) => crate::console::log(format!("error: export failed: {e}")),
+    }
+}
+
+/// Ctrl+C while `wait_detached` waits: cancels that export. False if nothing was waiting.
+pub fn cancel_detached() -> bool {
+    match WAITING.lock().unwrap().as_ref() {
+        Some(p) => {
+            p.cancel.store(true, Ordering::Relaxed);
+            true
+        }
+        None => false,
     }
 }
 
