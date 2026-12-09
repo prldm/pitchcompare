@@ -262,6 +262,9 @@ impl PitchApp {
             Self::paint_level_meter_scale(&painter, &view, area, full, env_rect, meter_on_top, divider_active, &tint, &small, weak);
         }
 
+        // Cut points and the delay change a new cut point would make.
+        self.paint_cuts(&painter, area, bar_rect, timeline, &col_x, &time_x, cols, light, &small);
+
         // Position line (playhead) and the search range.
         self.paint_position_lines(&painter, area, &col_x, cols, light);
 
@@ -540,6 +543,47 @@ impl PitchApp {
                 }
             }
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn paint_cuts(&self, painter: &egui::Painter, area: Rect, bar_rect: Rect, timeline: Option<f64>, col_x: &dyn Fn(f64) -> f32, time_x: &dyn Fn(f64) -> f32, cols: usize, light: bool, small: &FontId) {
+        let marker = if light { Color32::from_rgb(0xC2, 0x41, 0x0C) } else { icons::AMBER };
+        for c in &self.cuts {
+            let x = time_x(c.pos);
+            if x >= area.left() && x <= area.right() {
+                painter.line_segment([Pos2::new(x, area.top()), Pos2::new(x, area.bottom())], Stroke::new(1.5, marker.gamma_multiply(0.85)));
+                painter.add(egui::Shape::convex_polygon(
+                    vec![Pos2::new(x - 4.0, area.bottom() + 5.0), Pos2::new(x + 4.0, area.bottom() + 5.0), Pos2::new(x, area.bottom())],
+                    marker,
+                    Stroke::NONE,
+                ));
+            }
+            if let Some(len) = timeline {
+                let bx = bar_rect.left() + ((c.pos / len).clamp(0.0, 1.0) as f32) * bar_rect.width();
+                painter.line_segment([Pos2::new(bx, bar_rect.top()), Pos2::new(bx, bar_rect.bottom())], Stroke::new(1.5, marker));
+            }
+        }
+        // As in compare2: a bar left of the position line, as long as the delay change a cut point here would make.
+        // Green: that much audio left of the line is repeated; red: that much is cut out.
+        if self.tracks[1].is_none() {
+            return;
+        }
+        let change = self.pending_cut();
+        if change.abs() < 1e-7 {
+            return;
+        }
+        let cx = col_x((cols / 2) as f64);
+        let width = (change.abs() / self.step()) as f32 / painter.ctx().pixels_per_point();
+        let left = (cx - width.max(1.0)).max(area.left());
+        let color = if change < 0.0 { icons::GREEN } else { icons::RED };
+        let y = area.top() + 2.0;
+        painter.rect_filled(Rect::from_min_max(Pos2::new(left, y), Pos2::new(cx, y + 5.0)), 1.0, color);
+        let text = if change < 0.0 { format!("repeat {:.3} ms", -change * 1000.0) } else { format!("cut {:.3} ms", change * 1000.0) };
+        let galley = painter.layout_no_wrap(text, small.clone(), color);
+        let tx = (cx - galley.size().x - 4.0).max(area.left() + 2.0);
+        let r = Rect::from_min_size(Pos2::new(tx - 3.0, y + 8.0), galley.size() + Vec2::new(6.0, 2.0));
+        paint_label_box(painter, r, light);
+        painter.galley(Pos2::new(tx, y + 9.0), galley, color);
     }
 
     fn paint_track_labels(&self, ui: &egui::Ui, ctx: &egui::Context, painter: &egui::Painter, area: Rect, spec_rect: Rect, light: bool, small: &FontId, label_text: Color32) {

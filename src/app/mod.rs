@@ -1,4 +1,6 @@
-use crate::config::{ColorScheme, Config, DecodeMode, FontChoice, Normalize, Theme};
+use crate::config::{ColorScheme, Config, DecodeMode, FontChoice, Normalize, StretchMode, Theme};
+use crate::cut::{self, CutPoint};
+use crate::export;
 use crate::ffmpeg::{self, AudioStream, Tools};
 use crate::icons;
 use crate::render::{self, Renderer, View};
@@ -136,6 +138,11 @@ pub struct PitchApp {
     applied_font: FontChoice,
     zoom_accum: f32,
     last_area: Option<(Rect, usize)>,
+    /// Cut points set with C, sorted by position.
+    cuts: Vec<CutPoint>,
+    /// Where Backspace jumps: the last cut point set, then back to where it was pressed.
+    jump_back: Option<f64>,
+    exporting: Option<export::Running>,
 }
 
 enum ChangelogState {
@@ -213,6 +220,9 @@ impl PitchApp {
             show_about: false,
             show_custom_colors: false,
             custom_hsv: [[0.0; 3]; 3],
+            cuts: Vec::new(),
+            jump_back: None,
+            exporting: None,
             show_changelog: false,
             changelog: ChangelogState::Idle,
             show_update: false,
@@ -428,6 +438,7 @@ impl PitchApp {
         }
         if slot == 1 {
             self.offset = 0.0;
+            self.clear_cuts();
         }
         if self.tracks.iter().all(Option::is_none) {
             self.pos = 0.0;
@@ -494,6 +505,7 @@ impl PitchApp {
         self.pos = 0.0;
         self.start_view = true;
         self.offset = 0.0;
+        self.clear_cuts();
     }
 
     fn clear_cache(&mut self) {
@@ -517,6 +529,150 @@ impl PitchApp {
             }
         }
         self.info(format!("Removed {removed} cached files ({:.1} MB)", freed as f64 / 1e6));
+    }
+
+    // ---------------------------------------------------------------- cutting
+
+    fn clear_cuts(&mut self) {
+        self.cuts.clear();
+        self.jump_back = None;
+    }
+
+    /// The delay change at the position line compared with the cut point in effect there (seconds, as `offset`).
+    fn pending_cut(&self) -> f64 {
+        self.offset - cut::offset_at(&self.cuts, self.pos)
+    }
+
+    /// C: sets a cut point at the position line with the current delay (replaces one within half a column).
+    fn add_cut(&mut self) {
+        if self.tracks[1].is_none() {
+            self.error("Open the second track to set cut points.");
+            return;
+        }
+        let change = self.pending_cut();
+        let point = CutPoint { pos: self.pos, offset: self.offset };
+        let tolerance = self.step() / 2.0;
+        let i = cut::insert(&mut self.cuts, point, tolerance);
+        self.jump_back = Some(self.pos);
+        let what = if change.abs() < 1e-9 {
+            "no change".to_owned()
+        } else if change > 0.0 {
+            format!("cuts {:.3} ms", change * 1000.0)
+        } else {
+            format!("repeats {:.3} ms", -change * 1000.0)
+        };
+        self.info(format!(
+            "Cut point {} at {}: delay {:+.3} ms ({what})",
+            i + 1,
+            canvas::format_time(self.pos, true),
+            -self.offset * 1000.0
+        ));
+    }
+
+    /// Shift+C: back to the delay of the cut point in effect at the position line.
+    fn restore_cut_delay(&mut self) {
+        self.offset = cut::offset_at(&self.cuts, self.pos);
+    }
+
+    /// Backspace: jumps to the last cut point set, and back again.
+    fn jump_to_cut(&mut self) {
+        if let Some(p) = self.jump_back {
+            self.jump_back = Some(self.pos);
+            self.pos = p;
+        }
+    }
+
+    /// Delete: removes the cut point nearest to the position line, if it is within 5 columns.
+    fn delete_cut(&mut self) {
+        let near = self
+            .cuts
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (i, (c.pos - self.pos).abs()))
+            .filter(|(_, d)| *d <= 5.0 * self.step())
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        match near {
+            Some((i, _)) => {
+                let c = self.cuts.remove(i);
+                self.info(format!("Removed the cut point at {}", canvas::format_time(c.pos, true)));
+            }
+            None => self.error("No cut point at the position line."),
+        }
+    }
+
+    // ---------------------------------------------------------------- export
+
+    fn export_dialog(&mut self) {
+        if self.exporting.is_some() {
+            return;
+        }
+        let Some(track) = self.tracks[1].as_ref() else {
+            self.error("Open the second track to export it.");
+            return;
+        };
+        let Some(tools) = self.tools.clone() else {
+            self.error("ffmpeg was not found.");
+            return;
+        };
+        if self.cfg.stretch_mode != StretchMode::Untouched && tools.sox.is_none() {
+            self.error("sox was not found: put it next to ffmpeg or pitchcompare, or add it to PATH.");
+            return;
+        }
+        let stem = track.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut dialog = rfd::FileDialog::new()
+            .set_title("Export the cut second track")
+            .add_filter("WAV", &["wav"])
+            .set_file_name(format!("{stem}_cut.wav"));
+        if let Some(dir) = track.path.parent() {
+            dialog = dialog.set_directory(dir);
+        }
+        let Some(output) = dialog.save_file() else { return };
+        let job = export::Job {
+            input: track.path.clone(),
+            stream: track.stream.clone(),
+            mode: self.cfg.stretch_mode,
+            factor: self.ratio,
+            cuts: self.cuts.clone(),
+            output: output.clone(),
+            duration: track.duration(),
+        };
+        let list = export::cutlist_path(&output, &track.path);
+        if let Err(e) = std::fs::write(&list, export::cutlist_text(&job)) {
+            self.error(format!("Cannot write {}: {e}", list.display()));
+            return;
+        }
+        match export::start(&tools, job, self.ctx_handle()) {
+            Ok(running) => {
+                self.info(format!("Exporting to {}", output.display()));
+                self.exporting = Some(running);
+            }
+            Err(e) => self.error(e),
+        }
+    }
+
+    fn poll_export(&mut self) {
+        let Some(job) = &self.exporting else { return };
+        let result = match job.rx.try_recv() {
+            Ok(r) => r,
+            Err(crossbeam_channel::TryRecvError::Empty) => {
+                self.ctx.request_repaint_after(Duration::from_millis(200));
+                return;
+            }
+            Err(crossbeam_channel::TryRecvError::Disconnected) => Err("export thread ended unexpectedly".to_owned()),
+        };
+        let output = job.output.clone();
+        self.exporting = None;
+        match result {
+            Ok(seconds) => self.info(format!("Exported {} ({})", output.display(), canvas::format_time(seconds, true))),
+            Err(e) if e == "cancelled" => self.info("Export cancelled"),
+            Err(e) => self.error(format!("Export failed: {e}")),
+        }
+    }
+
+    fn cancel_export(&mut self) {
+        if let Some(job) = &self.exporting {
+            job.progress.cancel.store(true, Ordering::Relaxed);
+        }
     }
 
     // ---------------------------------------------------------------- search
@@ -685,6 +841,7 @@ impl eframe::App for PitchApp {
         self.apply_theme(&ctx);
         self.apply_view(&ctx);
         self.poll_search();
+        self.poll_export();
         self.poll_changelog();
         self.poll_update(&ctx);
         self.handle_dropped_files(&ctx);

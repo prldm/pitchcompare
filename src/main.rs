@@ -2,6 +2,8 @@
 
 mod app;
 mod config;
+mod cut;
+mod export;
 mod ffmpeg;
 mod fps;
 mod icons;

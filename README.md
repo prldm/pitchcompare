@@ -16,7 +16,7 @@ pitchcompare helps you check whether a dub or any second audio track was resampl
 
 If the tracks line up and the picture is mostly yellow, the stretch factor and mode you picked are right. If the picture stays red and green, or drifts apart over time, they are not.
 
-It is a GUI (egui/eframe) port of the idea behind `compare2` from hdaudio-tools by A'rpi, focused only on pitch comparison (there is no cutting).
+It is a GUI (egui/eframe) port of the idea behind `compare2` from hdaudio-tools by A'rpi. Like compare2 with hdcut, it can also cut the second track to the original and export it (see [Cutting and export](#cutting-and-export)).
 
 ## Features
 
@@ -63,6 +63,11 @@ It is a GUI (egui/eframe) port of the idea behind `compare2` from hdaudio-tools 
 | Shift+S | Search the delay to 1 ms |
 | Ctrl+S | Search the delay to 1 sample |
 | E | Cycle the level meter: RMS, peak, off |
+| C | Set a cut point at the position line with the current delay |
+| Shift+C | Back to the delay of the cut point in effect at the position line |
+| Backspace | Jump to the last cut point set, and back |
+| Delete | Remove the cut point at the position line |
+| Ctrl+E | Export the cut second track |
 | Ctrl+O / Ctrl+Shift+O | Open the original / second track |
 | F1 | Show the shortcut list |
 
@@ -81,9 +86,30 @@ The delay is shown in the toolbar, in milliseconds. It is the delay of the secon
 
 If your tool applies the delay before stretching, multiply it by the speed factor shown next to the frame rates. For example, with PAL to NTSC (x0.959041), a delay of +500 ms after stretching is +479.5 ms on the unstretched 25 fps track.
 
+## Cutting and export
+
+The workflow is the one of compare2 and hdcut:
+
+1. Line up the second track at the start: press Home (the position line goes to 0), set the delay (Shift + arrows, S) and press C. This first cut point sets the delay from the start; before the first cut point the delay is 0.
+2. Go along the track. Where the tracks drift apart, put the position line right before the point where they should be in sync again, line up the part right of the line and press C again. A good place is a pause right before speech or a sudden sound.
+3. Press Export (or Ctrl+E) and choose the output file.
+
+What happens at a cut point:
+
+- The delay got smaller (the second track has to move earlier): that much audio is cut out.
+- The delay got bigger (there would be a gap): the audio just left of the position line is repeated to fill the gap, so everything right of the line stays in sync. The pause before the line should be at least as long as the gap.
+- At the start, a positive delay puts silence before the second track and a negative one cuts its beginning.
+- Every join gets a 5 ms equal-power crossfade centred on it, so there are no clicks and the timing stays sample-exact.
+
+While you move the second track, a bar left of the position line shows what a cut point there would do: green for audio that would be repeated, red for audio that would be cut out, with the length in milliseconds. Cut points are drawn as orange lines, also in the overview bar.
+
+The export reads the second track's original file and stream at full quality (all channels, its own sample rate, `-drc_scale 0` for AC-3 and E-AC-3), not the mono mixdown. It stretches it with sox like the stretch mode in the toolbar: Resample uses `sox speed`, Time-stretch uses `sox tempo`, both with the factor shown in the toolbar (output fps / input fps); Untouched does not stretch. Then it applies the cut points and writes a 24-bit PCM WAV (`pcm_s24le`, RF64 if it is over 4 GB). Next to it, `<second track name>_cutlist.txt` lists the cut points (position on the original in ms, delay after stretching in ms). The cut list is only written when you export. Opening another second track, swapping or closing the tracks clears the cut points.
+
 ## Requirements
 
 ffmpeg and ffprobe. They are looked up next to the program, then in PATH, or you can set `ffmpeg_path` in `config.toml`. The folder can also be chosen in Decoding > ffmpeg folder….
+
+sox is needed to export with Resample or Time-stretch. It is looked up next to ffmpeg, next to the program, then in PATH.
 
 ## Configuration
 

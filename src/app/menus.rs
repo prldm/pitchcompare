@@ -71,10 +71,23 @@ impl PitchApp {
                     self.open_dialog(1);
                 }
                 ui.separator();
+                let can_export = self.tracks[1].is_some() && self.exporting.is_none();
+                let label = "Export second track...    Ctrl+E";
+                if ui.add_enabled(can_export, egui::Button::new(rich(icons::FILE_OUTPUT, icons::AMBER, label, ui))).clicked() {
+                    ui.close();
+                    self.export_dialog();
+                }
+                if ui.add_enabled(!self.cuts.is_empty(), egui::Button::new(rich(icons::ERASER, icons::ROSE, "Clear cut points", ui))).clicked() {
+                    self.clear_cuts();
+                    self.info("Cut points cleared");
+                    ui.close();
+                }
+                ui.separator();
                 let both = self.tracks.iter().all(Option::is_some);
                 if ui.add_enabled(both, egui::Button::new(rich(icons::SHUFFLE, icons::VIOLET, "Swap tracks", ui))).clicked() {
                     self.tracks.swap(0, 1);
                     self.offset = 0.0;
+                    self.clear_cuts();
                     ui.close();
                 }
                 let any = self.tracks.iter().any(Option::is_some);
@@ -358,6 +371,28 @@ impl PitchApp {
                     .on_hover_text(w);
             }
         }
+        ui.separator();
+        let n = self.cuts.len();
+        let text = match n {
+            0 => "Export".to_owned(),
+            1 => "Export (1 cut)".to_owned(),
+            n => format!("Export ({n} cuts)"),
+        };
+        let can_export = self.tracks[1].is_some() && self.exporting.is_none();
+        let how = match self.cfg.stretch_mode {
+            StretchMode::Resample => format!("stretched with sox speed {:.6}", self.ratio),
+            StretchMode::TimeStretch => format!("stretched with sox tempo {:.6}", self.ratio),
+            StretchMode::Untouched => "not stretched".to_owned(),
+        };
+        if ui
+            .add_enabled(can_export, egui::Button::new(rich(icons::SCISSORS, icons::AMBER, &text, ui)))
+            .on_hover_text(format!(
+                "Ctrl+E: writes the second track from its original file, {how}, cut at the cut points (C), as a 24-bit WAV, with a _cutlist.txt next to it"
+            ))
+            .clicked()
+        {
+            self.export_dialog();
+        }
     }
 
     fn status(&mut self, ui: &mut egui::Ui) {
@@ -443,6 +478,17 @@ impl PitchApp {
                 ui.add_space(8.0);
                 ui.label("searching");
                 ui.spinner();
+            }
+            let mut cancel = false;
+            if let Some(job) = &self.exporting {
+                ui.add_space(8.0);
+                cancel = ui.small_button("Cancel").clicked();
+                let bar = egui::ProgressBar::new(job.fraction().unwrap_or(0.0)).desired_width(140.0).show_percentage();
+                ui.add(bar);
+                ui.label("exporting");
+            }
+            if cancel {
+                self.cancel_export();
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| match &self.message {
                 Some((text, is_error, _)) => {

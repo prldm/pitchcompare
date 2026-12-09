@@ -51,6 +51,9 @@ pub const CIRCLE_X: &str = "\u{e084}";
 pub const SLIDERS: &str = "\u{e29a}";
 pub const TYPE: &str = "\u{e198}";
 pub const PAINTBRUSH: &str = "\u{e2e7}";
+pub const SCISSORS: &str = "\u{e14e}";
+pub const FILE_OUTPUT: &str = "\u{e0c8}";
+pub const ERASER: &str = "\u{e28f}";
 
 // A bright palette. Each icon keeps its colour in both themes,
 // so the shades are picked to read on dark and on light backgrounds.

@@ -77,6 +77,14 @@ impl PitchApp {
                 self.cfg.stretch_mode = self.cfg.stretch_mode.next();
             } else if is(Key::S) {
                 self.start_search(if ctrl { SearchStep::Sample } else if shift { SearchStep::Millisecond } else { SearchStep::View });
+            } else if is(Key::C) && !ctrl {
+                if shift { self.restore_cut_delay() } else { self.add_cut() }
+            } else if is(Key::Backspace) {
+                self.jump_to_cut();
+            } else if is(Key::Delete) {
+                self.delete_cut();
+            } else if is(Key::E) && ctrl {
+                self.export_dialog();
             } else if is(Key::E) && !ctrl {
                 self.cfg.envelope = self.cfg.envelope.next();
             } else if is(Key::F1) {
