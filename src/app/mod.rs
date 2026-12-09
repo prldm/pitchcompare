@@ -1,6 +1,7 @@
 use crate::config::{ColorScheme, Config, DecodeMode, FontChoice, Normalize, StretchMode, Theme};
 use crate::cut::{self, CutPoint};
 use crate::export;
+use crate::playback::{self, Filter, Which};
 use crate::ffmpeg::{self, AudioStream, Tools};
 use crate::icons;
 use crate::render::{self, Renderer, View};
@@ -142,6 +143,12 @@ pub struct PitchApp {
     /// Where Backspace jumps: the last cut point set, then back to where it was pressed.
     jump_back: Option<f64>,
     exporting: Option<export::Running>,
+    /// Audio output, opened the first time something is played.
+    player: Option<playback::Player>,
+    /// Playback being prepared: the frames and the position they start at.
+    play_rx: Option<Receiver<(Vec<[f32; 2]>, f64)>>,
+    /// Position on the original where the current playback started.
+    play_start: f64,
     /// Files from the command line still to open: (slot, path).
     pending_open: Vec<(usize, PathBuf)>,
 }
@@ -224,6 +231,9 @@ impl PitchApp {
             cuts: Vec::new(),
             jump_back: None,
             exporting: None,
+            player: None,
+            play_rx: None,
+            play_start: 0.0,
             pending_open: files.into_iter().enumerate().take(2).collect(),
             show_changelog: false,
             changelog: ChangelogState::Idle,
@@ -604,6 +614,89 @@ impl PitchApp {
         }
     }
 
+    // ---------------------------------------------------------------- playback
+
+    /// P / O / L: plays from the position line, as compare2 did.
+    fn play(&mut self, which: Which, filter: Filter) {
+        if self.play_rx.is_some() {
+            return;
+        }
+        let tracks = self.sources();
+        let needed = match which {
+            Which::Original => tracks[0].is_some(),
+            Which::Second => tracks[1].is_some(),
+            Which::Both => tracks.iter().any(Option::is_some),
+        };
+        if !needed {
+            self.error("Open the track to play it.");
+            return;
+        }
+        if filter != Filter::None && tracks.iter().any(Option::is_none) {
+            self.error("O and L compare the tracks: open both.");
+            return;
+        }
+        if self.player.is_none() {
+            match playback::Player::open() {
+                Ok(p) => self.player = Some(p),
+                Err(e) => {
+                    self.error(e);
+                    return;
+                }
+            }
+        }
+        let out_rate = self.player.as_ref().map_or(48_000, |p| p.rate());
+        let view = self.view();
+        let volume = self.cfg.play_volume_db;
+        let gains = [0, 1].map(|i| 10f32.powf((view.gain_db[i] + volume) / 20.0));
+        let req = playback::Request {
+            tracks,
+            start: self.pos,
+            seconds: self.cfg.play_seconds,
+            out_rate,
+            which,
+            filter,
+            offset: self.offset,
+            ratio: self.ratio,
+            mode: self.cfg.stretch_mode,
+            gains,
+            split: self.cfg.play_split,
+        };
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let ctx = self.ctx_handle();
+        std::thread::spawn(move || {
+            let frames = playback::render(&req);
+            let _ = tx.send((frames, req.start));
+            ctx.request_repaint();
+        });
+        self.play_rx = Some(rx);
+    }
+
+    fn poll_play(&mut self) {
+        let Some(rx) = &self.play_rx else { return };
+        match rx.try_recv() {
+            Ok((frames, start)) => {
+                self.play_rx = None;
+                if let Some(p) = &self.player {
+                    p.play(frames);
+                    self.play_start = start;
+                }
+            }
+            Err(crossbeam_channel::TryRecvError::Empty) => {}
+            Err(crossbeam_channel::TryRecvError::Disconnected) => self.play_rx = None,
+        }
+    }
+
+    /// Seconds played, while something plays.
+    fn play_position(&self) -> Option<f64> {
+        self.player.as_ref().and_then(playback::Player::position)
+    }
+
+    fn stop_play(&mut self) {
+        if let Some(p) = &self.player {
+            p.stop();
+        }
+    }
+
     // ---------------------------------------------------------------- export
 
     fn export_dialog(&mut self) {
@@ -846,6 +939,7 @@ impl eframe::App for PitchApp {
         self.apply_view(&ctx);
         self.poll_search();
         self.poll_export();
+        self.poll_play();
         self.poll_changelog();
         self.poll_update(&ctx);
         if crate::console::quit_requested() {

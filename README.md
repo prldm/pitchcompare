@@ -73,6 +73,11 @@ These are the default steps. The Steps button below the overview bar sets all fo
 | Shift+S | Search the delay to 1 ms |
 | Ctrl+S | Search the delay to 1 sample |
 | E | Cycle the level meter: RMS, peak, off |
+| P | Play both tracks from the position line: the original on the left, the second track on the right |
+| Shift+P / Ctrl+P | Play only the original / only the second track |
+| O / Shift+O | Play only the parts where the tracks differ (both tracks / the original) |
+| L / Shift+L / Ctrl+L | Play only the parts where the tracks match (both / original / second) |
+| Esc | Stop playing |
 | C | Set a cut point at the position line with the current delay |
 | Shift+C | Back to the delay of the cut point in effect at the position line |
 | Backspace | Jump to the last cut point set, and back |
@@ -95,6 +100,12 @@ The delay is shown in the toolbar, in milliseconds. It is the delay of the secon
 - negative: cut that much from the start of the second track
 
 If your tool applies the delay before stretching, multiply it by the speed factor shown next to the frame rates. For example, with PAL to NTSC (x0.959041), a delay of +500 ms after stretching is +479.5 ms on the unstretched 25 fps track.
+
+## Playback
+
+P, O and L play from the position line, like in compare2. The second track is played with the delay and the stretch mode shown (Resample changes its pitch, Time-stretch keeps it), so the sync can be checked by ear. A blue line shows what is playing. O and L compare the two tracks bin by bin and keep only where they differ or match, which helps to tell the dialogue from the music.
+
+The play button and the Playback menu are below the overview bar, next to Steps: length (default 5.46 s, compare2's 512 × 512 samples at 48 kHz), volume, and whether P plays the tracks left and right or both in the middle. In upfront mode the mixdown is played, so a higher upfront rate sounds better; with Normalize tracks on, the playback is normalised too.
 
 ## Cutting and export
 
@@ -155,6 +166,9 @@ Settings are stored in `config.toml` next to the binary. Missing keys use the de
 | `show_search_range` | Draw the dashed lines that mark the range searched by the S key | `true` |
 | `step_unit` | Unit of `move_steps`: `columns` or `ms` | `columns` |
 | `move_steps` | Steps of Left / Right, Up / Down, PgUp / PgDn and [ / ] | `[1, 10, 100, 1000]` |
+| `play_seconds` | Length of the playback in seconds (0.5 to 60) | `5.461` |
+| `play_volume_db` | Playback volume in dB (-30 to 12) | `0.0` |
+| `play_split` | P plays the original left and the second track right | `true` |
 | `meter_fraction` | Fraction of the height used by the level meter (0.05 to 0.6) | `0.15` |
 | `low_frequencies_at_top` | Low frequencies at the top of the spectrogram | `false` |
 | `meter_grows_down` | Level meter bars grow downward from the top edge | `false` |

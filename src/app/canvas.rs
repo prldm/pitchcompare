@@ -3,6 +3,7 @@
 use super::{PitchApp, RenderKey};
 use super::menus::{rich, rich_after};
 use crate::config::{DecodeMode, Envelope, StepUnit};
+use crate::playback::{Filter, Which};
 use crate::icons;
 use crate::render::{self, Request, View};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Layout, Pos2, Rect, RichText, Sense, Stroke, TextureOptions, Vec2, WidgetText};
@@ -266,6 +267,15 @@ impl PitchApp {
 
         // Position line (playhead) and the search range.
         self.paint_position_lines(&painter, area, &col_x, cols, light);
+
+        // What is playing, as a moving line.
+        if let Some(played) = self.play_position() {
+            let x = time_x(self.play_start + played);
+            if x >= area.left() && x <= area.right() {
+                painter.line_segment([Pos2::new(x, area.top()), Pos2::new(x, area.bottom())], Stroke::new(1.5, icons::SKY));
+            }
+            ctx.request_repaint();
+        }
 
         // Track labels and decoding progress.
         let label_bg = if light { Color32::from_white_alpha(215) } else { Color32::from_black_alpha(170) };
@@ -707,6 +717,50 @@ impl PitchApp {
         .on_hover_text(format!("How far the movement keys move: {steps}"));
     }
 
+    /// Play / stop button and the Playback menu (length, volume, channels).
+    fn playback_controls(&mut self, ui: &mut egui::Ui, size: Vec2) {
+        let playing = self.play_position().is_some() || self.play_rx.is_some();
+        let (glyph, tip) = if playing { (icons::SQUARE, "Stop (Esc)") } else { (icons::PLAY, "Play both tracks from the position line (P)") };
+        let any = self.tracks.iter().any(Option::is_some);
+        let btn = egui::Button::new(icons::icon(glyph, icons::GREEN)).min_size(size);
+        if ui.add_enabled(any || playing, btn).on_hover_text(tip).clicked() {
+            if playing {
+                self.stop_play();
+            } else {
+                self.play(Which::Both, Filter::None);
+            }
+        }
+        let summary = format!("{:.2} s, {:+.0} dB", self.cfg.play_seconds, self.cfg.play_volume_db);
+        ui.menu_button(rich(icons::HEADPHONES, icons::GREEN, "Playback", ui), |ui| {
+            egui::Grid::new("playback_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                ui.label(RichText::new("Length").strong());
+                ui.horizontal(|ui| {
+                    ui.add(egui::DragValue::new(&mut self.cfg.play_seconds).range(0.5..=60.0).speed(0.05).max_decimals(2).suffix(" s"));
+                    if ui.small_button("compare2").on_hover_text("512 × 512 samples at 48 kHz (5.46 s)").clicked() {
+                        self.cfg.play_seconds = crate::playback::DEFAULT_SECONDS;
+                    }
+                });
+                ui.end_row();
+                ui.label(RichText::new("Volume").strong());
+                ui.add(egui::Slider::new(&mut self.cfg.play_volume_db, -30.0..=12.0).step_by(1.0).suffix(" dB"));
+                ui.end_row();
+            });
+            ui.checkbox(&mut self.cfg.play_split, "P: original left, second track right")
+                .on_hover_text("Like compare2. Off: both tracks in the middle.");
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new("P both · Shift+P original · Ctrl+P second\nO only the differences · L only the matching part · Esc stop")
+                    .small()
+                    .weak(),
+            );
+            if self.cfg.decode_mode == DecodeMode::Upfront {
+                ui.label(RichText::new(format!("Plays the {} kHz mixdown: a higher upfront rate sounds better.", self.cfg.upfront_rate / 1000)).small().weak());
+            }
+        })
+        .response
+        .on_hover_text(format!("Playback: {summary}"));
+    }
+
     fn controls_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, row_rect: Rect, row_h: f32, bar_gap: f32, controls_wrapped: bool) {
         let freq_view = self.view();
         let small = Vec2::new(row_h, row_h);
@@ -731,6 +785,8 @@ impl PitchApp {
             }
             ui.separator();
             this.steps_menu(ui);
+            ui.separator();
+            this.playback_controls(ui, small);
         };
         let group_b = |this: &mut Self, ui: &mut egui::Ui| {
             let btn = |t: &str| egui::Button::new(t).min_size(small);

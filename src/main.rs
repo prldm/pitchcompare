@@ -10,6 +10,7 @@ mod ffmpeg;
 mod fps;
 mod icons;
 mod loudness;
+mod playback;
 mod render;
 mod search;
 mod source;

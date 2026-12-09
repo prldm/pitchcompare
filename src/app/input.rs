@@ -3,6 +3,7 @@
 use super::canvas::{freq_span, freq_window};
 use super::{PitchApp, SearchStep};
 use crate::config::StepUnit;
+use crate::playback::{Filter, Which};
 use eframe::egui::{self, Key};
 use std::path::PathBuf;
 
@@ -84,6 +85,14 @@ impl PitchApp {
                 self.jump_to_cut();
             } else if is(Key::Delete) {
                 self.delete_cut();
+            } else if is(Key::P) {
+                self.play(if ctrl { Which::Second } else if shift { Which::Original } else { Which::Both }, Filter::None);
+            } else if is(Key::O) && !ctrl {
+                self.play(if shift { Which::Original } else { Which::Both }, Filter::Different);
+            } else if is(Key::L) {
+                self.play(if ctrl { Which::Second } else if shift { Which::Original } else { Which::Both }, Filter::Matching);
+            } else if is(Key::Escape) {
+                self.stop_play();
             } else if is(Key::E) && ctrl {
                 self.export_dialog();
             } else if is(Key::E) && !ctrl {

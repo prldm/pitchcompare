@@ -28,7 +28,7 @@ pub struct CutPoint {
 
 /// The offset in effect at `pos`: that of the last cut point at or before it, 0 before the first.
 pub fn offset_at(cuts: &[CutPoint], pos: f64) -> f64 {
-    cuts.iter().filter(|c| c.pos <= pos).last().map_or(0.0, |c| c.offset)
+    cuts.iter().rfind(|c| c.pos <= pos).map_or(0.0, |c| c.offset)
 }
 
 /// Inserts `cut`, keeping the list sorted; a cut point closer than `tolerance` to it is replaced.

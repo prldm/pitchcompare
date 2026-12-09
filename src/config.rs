@@ -237,6 +237,12 @@ pub struct Config {
     pub step_unit: StepUnit,
     /// Steps of Left / Right, Up / Down, PgUp / PgDn and [ / ] (also with Shift), in `step_unit`.
     pub move_steps: [f64; 4],
+    /// Length of the P / O / L playback in seconds.
+    pub play_seconds: f64,
+    /// Playback volume in dB.
+    pub play_volume_db: f32,
+    /// P plays the original on the left and the second track on the right (false: both in the middle).
+    pub play_split: bool,
     /// Path to ffmpeg. Empty: look next to the program, then in PATH.
     pub ffmpeg_path: String,
     pub last_dir: String,
@@ -279,6 +285,9 @@ impl Default for Config {
             meter_on_top: false,
             step_unit: StepUnit::Columns,
             move_steps: DEFAULT_MOVE_STEPS,
+            play_seconds: 262_144.0 / 48_000.0,
+            play_volume_db: 0.0,
+            play_split: true,
             ffmpeg_path: String::new(),
             last_dir: String::new(),
             window_width: 1400.0,
@@ -312,6 +321,8 @@ impl Config {
                             *s = d;
                         }
                     }
+                    c.play_seconds = if c.play_seconds.is_finite() { c.play_seconds.clamp(0.5, 60.0) } else { 262_144.0 / 48_000.0 };
+                    c.play_volume_db = if c.play_volume_db.is_finite() { c.play_volume_db.clamp(-30.0, 12.0) } else { 0.0 };
                     c.normalize_lufs = if c.normalize_lufs.is_finite() { c.normalize_lufs.clamp(-40.0, -5.0) } else { -23.0 };
                     c
                 })
