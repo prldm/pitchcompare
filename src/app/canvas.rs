@@ -131,12 +131,6 @@ impl PitchApp {
         );
         let cols = ((area.width() * ppp).floor() as usize).max(1);
         self.last_area = Some((area, cols));
-        if self.start_view {
-            self.start_view = false;
-            let lead = (cols as f64 * 0.05).round();
-            self.pos = ((cols / 2) as f64 - lead).max(0.0) * self.step();
-            self.clamp_pos();
-        }
         let total_rows = (area.height() * ppp).floor().max(1.0) as usize;
         let has_meter = self.cfg.envelope != Envelope::Off;
         let meter_on_top = self.cfg.meter_on_top;

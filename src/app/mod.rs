@@ -106,7 +106,6 @@ pub struct PitchApp {
     pos: f64,
     toolbar_widths: [f32; 2],
     controls_widths: [f32; 2],
-    start_view: bool,
     offset: f64,
     ratio: f64,
     cache: Arc<ColumnCache>,
@@ -204,7 +203,6 @@ impl PitchApp {
             pos: 0.0,
             toolbar_widths: [0.0, 0.0],
             controls_widths: [0.0, 0.0],
-            start_view: true,
             offset: 0.0,
             renderer: Renderer::new(&cc.egui_ctx, cache.clone()),
             cache,
@@ -450,7 +448,6 @@ impl PitchApp {
         }
         if self.tracks.iter().all(Option::is_none) {
             self.pos = 0.0;
-            self.start_view = true;
         }
         self.info(format!("Opened {} ({})", track.name, track.stream.describe()));
         self.tracks[slot] = Some(track);
@@ -511,7 +508,6 @@ impl PitchApp {
         self.texture = None;
         self.last_key = None;
         self.pos = 0.0;
-        self.start_view = true;
         self.offset = 0.0;
         self.clear_cuts();
     }
